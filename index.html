@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>기도제목추출</title>
+  <style>
+    :root{
+      --bg:#070a14; --card:#0e1733; --muted:#a9b7d7; --text:#eef3ff;
+      --accent:#7aa2ff; --danger:#ff6b6b; --border: rgba(122,162,255,.18);
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", Segoe UI, Roboto, Arial;
+      background:
+        radial-gradient(1200px 600px at 20% 0%, rgba(122,162,255,.18), transparent 60%),
+        linear-gradient(180deg, #050712, #070a14 30%, #050712);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+    .wrap{ max-width: 920px; margin: 0 auto; padding: 18px 14px; }
+    h1{ margin: 0 0 6px; font-size: 18px; }
+    .sub{ margin:0 0 14px; color: var(--muted); font-size: 12.5px; line-height:1.45; }
+    .pill{
+      display:inline-block; padding: 4px 9px; border-radius: 999px;
+      border: 1px solid rgba(169,183,215,.2);
+      background: rgba(255,255,255,.04);
+      color: var(--muted);
+      font-size: 12px; margin-right: 6px; margin-bottom: 6px;
+    }
+    .card{
+      background: rgba(14,23,51,.92);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      box-shadow: 0 12px 28px rgba(0,0,0,.28);
+      margin-bottom: 12px;
+    }
+    .card h2{ margin:0 0 10px; font-size: 13px; color:#dbe5ff; }
+    .card h3{ margin:14px 0 0; font-size: 13px; color:#dbe5ff; }
+    label{ display:block; font-size: 12px; color: var(--muted); margin: 10px 0 6px; }
+    input, select, textarea{
+      width: 100%;
+      border-radius: 14px;
+      border: 1px solid rgba(169,183,215,.22);
+      background: rgba(4,8,18,.65);
+      color: var(--text);
+      padding: 11px 12px;
+      outline: none;
+      font-size: 14px;
+    }
+    textarea{
+      min-height: 260px; resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      line-height: 1.35; white-space: pre-wrap;
+    }
+    input:focus, select:focus, textarea:focus{
+      border-color: rgba(122,162,255,.75);
+      box-shadow: 0 0 0 3px rgba(122,162,255,.12);
+    }
+    .row{ display:grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px){ .row{ grid-template-columns: 1fr 1fr; } }
+    .status{ margin-top: 10px; font-size: 12px; color: var(--muted); line-height:1.45; }
+    .status b{ color: #dbe5ff; }
+    .hint{ font-size: 12px; color: var(--muted); line-height:1.5; margin-top:8px; }
+    details{ border-radius: 14px; overflow: hidden; }
+    details > summary{
+      cursor: pointer; list-style: none; padding: 12px 12px; border-radius: 14px;
+      border: 1px solid rgba(169,183,215,.18); background: rgba(255,255,255,.04);
+      color:#dbe5ff; font-weight: 800; font-size: 13px;
+    }
+    details > summary::-webkit-details-marker{ display:none; }
+    .actionbar{
+      position: fixed; left: 0; right: 0; bottom: 0;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      background: rgba(6,10,20,.72); backdrop-filter: blur(10px);
+      border-top: 1px solid rgba(169,183,215,.14);
+    }
+    .actionbar .inner{ max-width: 920px; margin: 0 auto; display:flex; gap:10px; }
+    button{
+      border: 0; border-radius: 14px; padding: 12px 12px; cursor: pointer;
+      font-weight: 900; font-size: 14px; flex:1;
+    }
+    .primary{ background: var(--accent); color:#061028; }
+    .copy{ background: rgba(255,255,255,.06); color: var(--text); border: 1px solid rgba(169,183,215,.22); }
+    .danger{ background: rgba(255,107,107,.14); color: #ffd5d5; border: 1px solid rgba(255,107,107,.35); flex: 0 0 auto; }
+    .toggleline{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top: 8px; }
+    .toggleline label{ margin:0; display:flex; align-items:center; gap:8px; }
+    input[type="checkbox"]{ width:auto; transform: scale(1.1); }
+    /* 1부/2부 선택 버튼 */
+    .seg{ display:flex; gap:8px; }
+    .seg button{ background: rgba(255,255,255,.06); color: var(--muted); border: 1px solid rgba(169,183,215,.22); padding: 11px 8px; }
+    .seg button.on{ background: var(--accent); color:#061028; border-color: var(--accent); }
+    .datebar{ display:flex; gap:8px; }
+    .datebar button{ flex:0 0 46px; padding: 8px 0; background: rgba(255,255,255,.06); color: var(--text); border: 1px solid rgba(169,183,215,.22); }
+    /* 행정팀원 선택 */
+    #adminBox{ display:none; margin-top:12px; padding:12px; border-radius:14px; border:1px dashed rgba(122,162,255,.4); background: rgba(122,162,255,.05); }
+    #adminBox .names{ display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
+    #adminBox .names label{ margin:0; display:flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; border:1px solid rgba(169,183,215,.25); background: rgba(255,255,255,.04); color: var(--text); font-size:13px; }
+    #adminBox .tools{ display:flex; gap:8px; flex-wrap:wrap; }
+    #adminBox .tools input{ flex:1 1 140px; width:auto; padding:8px 10px; }
+    #adminBox .tools button{ flex:0 0 auto; padding:8px 12px; font-size:13px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🔥기도제목추출🔥</h1>
+    <p class="sub">
+      >> 사용 방법<br/>
+      <span class="pill">① 1부/2부 선택</span>
+      <span class="pill">② 날짜(주일) 확인 후 팀 선택</span>
+      <span class="pill">③ 가져오기 & 생성</span>
+      <span class="pill">④ Copy 눌러 배포</span>
+    </p>
+
+    <div class="card">
+      <h2>선택</h2>
+      <label style="margin-top:0">부서</label>
+      <div class="seg" id="partSeg">
+        <button type="button" data-part="p1">1부</button>
+        <button type="button" data-part="p2">2부</button>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>날짜 (주일) — 기본값: 가장 최근 주일</label>
+          <div class="datebar">
+            <button type="button" id="btnPrevWeek" title="1주 전">◀</button>
+            <input id="date" type="date" />
+            <button type="button" id="btnNextWeek" title="1주 후">▶</button>
+          </div>
+        </div>
+        <div>
+          <label>팀</label>
+          <select id="team">
+            <option value="dream">드림반</option>
+            <option value="woori">우리반</option>
+            <option value="serve">섬김팀</option>
+            <option value="admin">└ 행정팀 (섬김팀 중 일부)</option>
+            <option value="worship">예배팀</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- 행정팀 선택 시에만 보이는 팀원 선택 영역 (부서별로 따로 저장) -->
+      <div id="adminBox">
+        <div style="font-size:13px;color:#dbe5ff;font-weight:800;">행정팀원 선택 (<span id="adminPartLabel"></span>)</div>
+        <div class="names" id="adminNames"></div>
+        <div class="tools">
+          <button type="button" class="copy" id="btnLoadNames">섬김팀 명단 불러오기</button>
+          <input id="adminAddName" placeholder="이름 직접 추가" />
+          <button type="button" class="copy" id="btnAddName">추가</button>
+        </div>
+        <div class="hint">체크한 이름만 행정팀 보고서에 들어갑니다. 체크는 바로 저장되고 1부/2부가 따로 저장됩니다.</div>
+      </div>
+
+      <div class="toggleline">
+        <label><input type="checkbox" id="optIncludeNotify" checked /> “전도사님께 알립니다” 포함</label>
+        <label><input type="checkbox" id="optShowPart" /> 제목에 1부/2부 표기</label>
+        <label><input type="checkbox" id="optAutoCopy" /> 생성 후 자동 Copy</label>
+      </div>
+
+      <div class="status" id="status"></div>
+    </div>
+
+    <div class="card">
+      <h2>결과</h2>
+      <textarea id="output" placeholder="가져오기 & 생성 버튼을 누르면 여기 채워집니다"></textarea>
+      <div class="hint">
+        • Copy가 주 기능<br/>
+        • 같은 주일에 같은 사람이 다시 제출하면 최신 1건만 사용합니다<br/>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>설정</h2>
+      <details id="settingsBox">
+        <summary>① 서버 연결 · ② 매년 시트 링크 갱신 · ③ 이모지/라벨</summary>
+
+        <h3>① 서버 연결 (기기마다 최초 1회)</h3>
+        <div class="row">
+          <div>
+            <label>서버 주소 (Apps Script 웹앱 URL)</label>
+            <input id="gasUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+          <div>
+            <label>접근 코드</label>
+            <input id="accessCode" type="password" placeholder="교사용 접근 코드" autocomplete="off" />
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; margin-top:10px;">
+          <button class="primary" type="button" id="btnConnect" style="flex:1;">저장 후 연결 확인</button>
+        </div>
+        <div class="hint" id="slotStatus"></div>
+
+        <h3>② 매년 시트 링크 갱신 (관리자)</h3>
+        <div class="hint">새 해 구글시트 링크 8개를 붙여넣고 관리자 코드로 "서버에 저장"하면 끝입니다. 링크는 서버에만 저장되고 이 화면·기기에는 남지 않습니다. 시트는 비공개여도 됩니다(서버 계정이 열 수 있으면 됩니다).</div>
+        <div id="linksArea"><!-- JS가 1부/2부 × 4팀 입력칸을 만듭니다 --></div>
+        <div class="row">
+          <div>
+            <label>관리자 코드</label>
+            <input id="adminCode" type="password" placeholder="관리자 코드" autocomplete="off" />
+          </div>
+          <div style="display:flex; align-items:flex-end;">
+            <button class="primary" type="button" id="btnSaveLinks" style="width:100%;">서버에 저장</button>
+          </div>
+        </div>
+
+        <h3>③ 이모지 · 라벨 (이 기기)</h3>
+        <div class="row">
+          <div>
+            <label>제목 앞뒤 이모지</label>
+            <input id="titleEmoji" placeholder="예: 🙏" />
+          </div>
+          <div>
+            <label>아이콘(드림,우리,섬김,행정,예배) 쉼표로 5개</label>
+            <input id="icons" placeholder="예: 🌈,🧸,🤝,🗂️,🎵" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>라벨(기도제목, 전도사님께) 쉼표로 2개</label>
+            <input id="labels" placeholder="예: 기도제목:, 전도사님께:" />
+          </div>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+          <button class="primary" type="button" id="btnSave" style="flex:1;">설정 저장</button>
+          <button class="danger" type="button" id="btnReset">이 기기 설정 초기화</button>
+        </div>
+        <div class="hint">
+          • 서버 주소와 행정팀원은 주소창(#cfg=...)에도 기록됩니다. 그 주소를 북마크하면 다른 기기에서 서버 주소·행정팀원이 자동 입력됩니다. 접근 코드는 기기마다 입력해야 합니다(주소에 담지 않습니다).<br/>
+          • 행정팀원은 위 "선택" 영역에서 팀을 "행정팀"으로 고르면 관리할 수 있습니다.
+        </div>
+      </details>
+    </div>
+  </div>
+
+  <div class="actionbar">
+    <div class="inner">
+      <button class="primary" id="btnFetch" type="button">가져오기 & 생성</button>
+      <button class="copy" id="btnCopy" type="button">Copy</button>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+
+    // 저장 키(이 기기). 2026 설정은 이어받지 않는다.
+    const LS_KEY = "prayer_tool_unified_v4_gas";
+
+    const PARTS = { p1: "1부", p2: "2부" };
+    const TEAM_KEYS = ["dream", "woori", "serve", "worship"];
+    const TEAM_LABEL = { dream:"드림반", woori:"우리반", serve:"섬김팀", worship:"예배팀" };
+
+    // ⚠️ 이 파일에는 시트 주소·서버 주소·코드를 적지 않는다(공개 저장소).
+    //    서버 주소와 접근 코드는 사용자가 설정창에 입력해 이 기기(localStorage)에만 저장한다.
+    //    시트 링크는 서버(Apps Script)에만 저장된다.
+
+    // ─── 상태 ───
+    let state = {
+      part: "p1",
+      gasUrl: "",
+      accessCode: "",
+      admins: { p1:[], p2:[] },          // 부서별 행정팀원 이름 목록
+      titleEmoji: "🙏",
+      icons: "🌈,🧸,🤝,🗂️,🎵",
+      labels: "기도제목:, 전도사님께:"
+    };
+    // 섬김팀 시트에서 읽어 온 이름 후보(저장하지 않고 메모리에만 보관)
+    const nameCache = { p1:[], p2:[] };
+
+    // ─── 공통 유틸 ───
+    function escapeHtml(str=""){
+      return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+    function setStatus(msg, isError=false){
+      const el = $("status");
+      el.innerHTML = isError ? `⚠️ <b>${escapeHtml(msg)}</b>` : `✅ <b>${escapeHtml(msg)}</b>`;
+      el.style.color = isError ? "rgba(255,160,160,.95)" : "rgba(180,210,255,.95)";
+    }
+    function isoOf(d){
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    }
+    // 기본 날짜: 오늘 기준 가장 최근 주일(일요일). 오늘이 일요일이면 오늘.
+    // 이유: 기도제목은 주일에만 작성하므로 "그 주 주일"이 항상 조회 대상이다.
+    function latestSundayISO(){
+      const d = new Date();
+      d.setDate(d.getDate() - d.getDay());
+      return isoOf(d);
+    }
+    function shiftDateISO(iso, days){
+      const [y,m,dd] = iso.split("-").map(Number);
+      return isoOf(new Date(y, m-1, dd + days));
+    }
+    function normalizeDateISO(s){ return (s || "").slice(0,10); }
+    function formatDateKorean(iso){
+      if(!iso) return "";
+      const [y,m,d] = iso.split("-");
+      return `${y}.${m}.${d}`;
+    }
+    function normalizeName(name){ return String(name || "").replace(/\s+/g, "").trim(); }
+
+    // ─── 설정 저장/복원 ───
+    function readFormToState(){
+      state.gasUrl = $("gasUrl").value.trim();
+      state.accessCode = $("accessCode").value.trim();
+      state.titleEmoji = $("titleEmoji").value.trim() || "🙏";
+      state.icons = $("icons").value.trim() || "🌈,🧸,🤝,🗂️,🎵";
+      state.labels = $("labels").value.trim() || "기도제목:, 전도사님께:";
+    }
+    function writeStateToForm(){
+      $("gasUrl").value = state.gasUrl;
+      $("accessCode").value = state.accessCode;
+      $("titleEmoji").value = state.titleEmoji;
+      $("icons").value = state.icons;
+      $("labels").value = state.labels;
+    }
+    function persist(){
+      try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(_){}
+    }
+    function mergeSaved(saved){
+      if(!saved || typeof saved !== "object") return;
+      for(const p of Object.keys(PARTS)){
+        const a = saved.admins && saved.admins[p];
+        if(Array.isArray(a)) state.admins[p] = a.map(x => String(x).trim()).filter(Boolean);
+      }
+      if(typeof saved.gasUrl === "string") state.gasUrl = saved.gasUrl;
+      if(typeof saved.accessCode === "string") state.accessCode = saved.accessCode;
+      if(saved.part && PARTS[saved.part]) state.part = saved.part;
+      if(saved.titleEmoji) state.titleEmoji = saved.titleEmoji;
+      if(saved.icons) state.icons = saved.icons;
+      if(saved.labels) state.labels = saved.labels;
+    }
+    function loadState(){
+      const raw = localStorage.getItem(LS_KEY);
+      if(raw){
+        try{ mergeSaved(JSON.parse(raw)); }
+        catch(_){ setStatus("저장값이 손상되어 기본값으로 시작합니다.", true); }
+      }
+      applyHashConfig();
+    }
+
+    // ─── 기기 간 동기화: URL 해시(#cfg=...) ───
+    // 서버 주소와 행정팀원만 담는다. 접근 코드·시트 링크는 담지 않는다.
+    function b64urlEncode(str){
+      return btoa(unescape(encodeURIComponent(str))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+    }
+    function b64urlDecode(b64){
+      const pad = "=".repeat((4 - (b64.length % 4)) % 4);
+      return decodeURIComponent(escape(atob((b64 + pad).replace(/-/g,"+").replace(/_/g,"/"))));
+    }
+    function applyHashConfig(){
+      const m = (location.hash || "").replace(/^#/,"").match(/(?:^|&)cfg=([^&]+)/);
+      if(!m) return;
+      try{
+        const c = JSON.parse(b64urlDecode(m[1]));
+        mergeSaved({ gasUrl: c.gasUrl, admins: c.admins });   // 코드는 해시에서 읽지 않는다
+        persist();
+      }catch(_){}
+    }
+    function writeHashConfig(){
+      try{
+        location.hash = "cfg=" + b64urlEncode(JSON.stringify({ gasUrl: state.gasUrl, admins: state.admins }));
+      }catch(_){}
+    }
+
+    function saveSettings(){
+      readFormToState();
+      persist();
+      writeHashConfig();
+      setStatus("설정을 저장했습니다.");
+    }
+    function resetSettings(){
+      localStorage.removeItem(LS_KEY);
+      history.replaceState(null, "", location.pathname + location.search);
+      state.gasUrl = ""; state.accessCode = "";
+      state.admins = { p1:[], p2:[] };
+      state.titleEmoji = "🙏"; state.icons = "🌈,🧸,🤝,🗂️,🎵"; state.labels = "기도제목:, 전도사님께:";
+      writeStateToForm(); renderAdminBox(); $("slotStatus").textContent = "";
+      setStatus("이 기기의 설정을 초기화했습니다.");
+    }
+
+    function parseIcons(str){
+      const parts = String(str||"").split(",").map(x=>x.trim()).filter(Boolean);
+      const fb = ["🌈","🧸","🤝","🗂️","🎵"];
+      const a = []; for(let i=0;i<5;i++) a[i] = parts[i] || fb[i];
+      return { dream:a[0], woori:a[1], serve:a[2], admin:a[3], worship:a[4] };
+    }
+    function parseLabels(str){
+      const parts = String(str||"").split(",").map(x=>x.trim()).filter(Boolean);
+      return { prayer: parts[0] || "기도제목:", notify: parts[1] || "전도사님께:" };
+    }
+
+    // ─── 서버(Apps Script) 호출 ───
+    // Content-Type을 text/plain으로 보내 "단순 요청"으로 만든다(브라우저 사전 확인 요청 불필요).
+    // 코드는 URL이 아니라 본문에 담아 주소창·기록에 남지 않게 한다.
+    async function api(action, payload = {}, { timeoutMs = 30000 } = {}){
+      if(!state.gasUrl) throw new Error("서버 주소가 비어있습니다(설정 ① 서버 연결).");
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try{
+        const res = await fetch(state.gasUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action, code: state.accessCode, ...payload }),
+          signal: ctrl.signal
+        });
+        const j = await res.json();
+        if(!j.ok) throw new Error(j.error || "서버 오류");
+        return j;
+      }catch(e){
+        if(e.name === "AbortError") throw new Error("시간 초과: 서버 응답이 없습니다.");
+        if(e instanceof TypeError) throw new Error("서버에 연결할 수 없습니다(서버 주소/네트워크 확인).");
+        throw e;
+      }finally{
+        clearTimeout(timer);
+      }
+    }
+
+    function filterByDate(entries, iso){ return entries.filter(e => e.dateISO === iso); }
+
+    // 같은 날짜에 같은 사람이 여러 번 제출하면 가장 늦게 제출한 1건만 남긴다.
+    // 이유: 구글 폼은 제출 후 수정이 안 되어, 고쳐 쓰려면 다시 제출하기 때문이다.
+    // 이름이 "익명"(공란)인 건은 서로 다른 사람일 수 있으므로 합치지 않는다.
+    function dedupeLatest(entries, keyFn){
+      const latest = new Map();
+      const keep = [];
+      for(const e of entries){
+        const k = keyFn(e);
+        if(!k){ keep.push(e); continue; }
+        const prev = latest.get(k);
+        if(!prev || (e.tsMs||0) >= (prev.tsMs||0)) latest.set(k, e);
+      }
+      return [...keep, ...latest.values()];
+    }
+    const keyByName = (e) => e.name === "익명" ? "" : normalizeName(e.name);
+    const keyByClassName = (e) => e.name === "익명" ? "" : normalizeName(e.className) + "|" + normalizeName(e.name);
+
+    // ─── 출력 (포맷은 기존과 동일, 제목의 부서 표기만 선택 옵션) ───
+    function titleLine(mid, partText, teamName){
+      return `${mid} ${partText ? partText + " " : ""}${teamName} 기도제목 ${mid}`;
+    }
+    const splitLines = (t) => String(t||"").replace(/\r\n/g,"\n").replace(/\r/g,"\n").split("\n").map(x=>x.trim()).filter(Boolean);
+
+    function buildMessageWooriDream({teamKey, dateISO, entries, icons, titleEmoji, partText}){
+      const teamName = { dream:"드림반", woori:"우리반" }[teamKey] || teamKey;
+      const icon = icons[teamKey] || "🙏";
+      const mid = titleEmoji || "🙏";
+      const classNum = (s) => { const m = String(s||"").match(/(\d+)/); return m ? parseInt(m[1],10) : 999; };
+      const sorted = [...entries].sort((a,b) => {
+        const na = classNum(a.className), nb = classNum(b.className);
+        if(na !== nb) return na - nb;
+        return (b.tsMs||0) - (a.tsMs||0);
+      });
+      const lines = [formatDateKorean(dateISO), titleLine(mid, partText, teamName), ""];
+      sorted.forEach((e, i) => {
+        lines.push(`${icon}${String(e.className||"").replace(/\s+/g,"")}${mid}${e.name}`);
+        lines.push("🧒 예꼬:");
+        splitLines(e.childPrayer).forEach(l => lines.push(l));
+        lines.push("👩‍ 교사:");
+        splitLines(e.teacherPrayer).forEach(l => lines.push(l));
+        if(i !== sorted.length - 1) lines.push("");
+      });
+      return lines.join("\n");
+    }
+    function buildMessage({teamKey, dateISO, entries, icons, titleEmoji, includeNotify, labels, partText}){
+      const teamName = { serve:"섬김팀", admin:"행정팀", worship:"예배팀" }[teamKey] || teamKey;
+      const icon = icons[teamKey] || "🙏";
+      const tEmoji = titleEmoji || "🙏";
+      const sorted = [...entries].sort((a,b) => (b.tsMs||0) - (a.tsMs||0));
+      const prayers = sorted.filter(e => (e.prayer||"").trim());
+      const notifies = sorted.map(e => ({ name: e.name, notify: (e.notify||"").trim() })).filter(x => includeNotify && x.notify);
+
+      const lines = [formatDateKorean(dateISO), titleLine(tEmoji, partText, teamName), "", `- ${labels.prayer}`];
+      if(prayers.length){
+        for(const e of prayers){
+          lines.push("");
+          lines.push(`${icon} ${e.name}`);
+          splitLines(e.prayer).forEach(pl => lines.push(pl));
+        }
+      }else{
+        lines.push("  • (해당 날짜 응답 없음)");
+      }
+      if(includeNotify){
+        lines.push("");
+        lines.push(`- ${labels.notify}`);
+        if(notifies.length){
+          for(const n of notifies){
+            const tl = splitLines(n.notify);
+            if(tl.length <= 1){
+              lines.push(`  • ${n.name}: ${tl[0] || ""}`.trim());
+            }else{
+              lines.push(`  • ${n.name}:`);
+              tl.forEach(x => lines.push(`    - ${x}`));
+            }
+          }
+        }else{
+          lines.push("  • (내용 없음)");
+        }
+      }
+      return lines.join("\n");
+    }
+
+    // ─── 행정팀원 선택(리스트에서 체크) ───
+    function renderAdminBox(){
+      const box = $("adminBox");
+      const isAdmin = $("team").value === "admin";
+      box.style.display = isAdmin ? "block" : "none";
+      if(!isAdmin) return;
+      const part = state.part;
+      $("adminPartLabel").textContent = PARTS[part];
+      // 저장된 팀원(체크됨) + 불러온 후보(미체크) 합집합. 공백 차이는 같은 이름으로 취급.
+      const seen = new Set();
+      const all = [];
+      for(const n of [...state.admins[part], ...nameCache[part]]){
+        const k = normalizeName(n);
+        if(k && !seen.has(k)){ seen.add(k); all.push(n); }
+      }
+      const checked = new Set(state.admins[part].map(normalizeName));
+      const wrap = $("adminNames");
+      wrap.innerHTML = "";
+      if(!all.length){
+        wrap.innerHTML = `<span class="hint">아직 명단이 없습니다. "섬김팀 명단 불러오기"를 누르거나 이름을 직접 추가하세요.</span>`;
+        return;
+      }
+      for(const n of all){
+        const lb = document.createElement("label");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = checked.has(normalizeName(n));
+        cb.addEventListener("change", () => toggleAdmin(n, cb.checked));
+        lb.appendChild(cb);
+        lb.appendChild(document.createTextNode(n));   // 텍스트 노드로 넣어 XSS 방지
+        wrap.appendChild(lb);
+      }
+    }
+    function toggleAdmin(name, on){
+      const part = state.part;
+      const key = normalizeName(name);
+      const rest = state.admins[part].filter(x => normalizeName(x) !== key);
+      state.admins[part] = on ? [...rest, name] : rest;
+      persist();
+    }
+    function rememberNames(part, names){
+      const seen = new Set(nameCache[part].map(normalizeName));
+      for(const n of names){
+        const k = normalizeName(n);
+        if(k && n !== "익명" && !seen.has(k)){ seen.add(k); nameCache[part].push(String(n).trim()); }
+      }
+      nameCache[part].sort((a,b) => a.localeCompare(b, "ko"));
+    }
+    async function loadServeNames(){
+      const part = state.part;
+      readFormToState();
+      setStatus("섬김팀 명단을 불러오는 중...");
+      try{
+        // 날짜 무관하게 시트 전체 이름을 후보로 받는다(시즌 중 팀원이 바뀌어도 선택 가능).
+        const j = await api("names", { part });
+        rememberNames(part, j.names || []);
+        renderAdminBox();
+        setStatus(`섬김팀 명단 ${nameCache[part].length}명을 불러왔습니다. 행정팀원을 체크하세요.`);
+        return true;
+      }catch(e){
+        setStatus(e.message || String(e), true);
+        return false;
+      }
+    }
+
+    // ─── 동작 ───
+    async function copyToClipboard(text){
+      if(!text.trim()) throw new Error("복사할 내용이 없습니다.");
+      try{
+        await navigator.clipboard.writeText(text);
+      }catch(e){
+        $("output").focus(); $("output").select();
+        if(!document.execCommand("copy")) throw e;
+      }
+    }
+
+    async function handleFetch(){
+      readFormToState();
+      const part = state.part;
+      const dateISO = normalizeDateISO($("date").value);
+      const teamKey = $("team").value;
+      const includeNotify = $("optIncludeNotify").checked;
+      const autoCopy = $("optAutoCopy").checked;
+      const partText = $("optShowPart").checked ? PARTS[part] : "";
+
+      if(!dateISO){ setStatus("날짜를 선택해주세요.", true); return; }
+
+      // 행정팀은 섬김팀 시트에서 필터링한다.
+      const sheetTeam = teamKey === "admin" ? "serve" : teamKey;
+      if(teamKey === "admin" && !state.admins[part].length){
+        $("output").value = "";
+        const ok = await loadServeNames();
+        if(ok) setStatus(`${PARTS[part]} 행정팀원이 선택되지 않았습니다. 명단에서 체크한 뒤 다시 눌러주세요.`, true);
+        return;
+      }
+
+      const icons = parseIcons(state.icons);
+      const labels = parseLabels(state.labels);
+
+      $("output").value = "불러오는 중...";
+      setStatus(`${PARTS[part]} ${TEAM_LABEL[sheetTeam]} 기도제목을 불러오는 중...`);
+
+      try{
+        // 서버가 해당 주일의 필요한 열만 골라 보내 준다.
+        const j = await api("fetch", { part, team: sheetTeam, date: dateISO });
+        let entries = filterByDate(j.entries || [], dateISO);
+        let msg;
+
+        if(teamKey === "woori" || teamKey === "dream"){
+          entries = dedupeLatest(entries, keyByClassName);
+          msg = buildMessageWooriDream({ teamKey, dateISO, entries, icons, titleEmoji: state.titleEmoji, partText });
+        }else{
+          entries = dedupeLatest(entries, keyByName);
+          if(teamKey === "admin"){
+            const adminSet = new Set(state.admins[part].map(normalizeName));
+            entries = entries.filter(e => adminSet.has(normalizeName(e.name)));
+          }
+          msg = buildMessage({ teamKey, dateISO, entries, icons, titleEmoji: state.titleEmoji, includeNotify, labels, partText });
+        }
+
+        $("output").value = msg;
+        let note = `${PARTS[part]} 생성 완료: ${entries.length}건`;
+        if(entries.length === 0 && new Date(dateISO + "T00:00:00").getDay() !== 0){
+          note += " (선택한 날짜가 주일이 아닙니다 — ◀ ▶로 주일을 확인하세요)";
+        }
+        if(autoCopy){ await copyToClipboard(msg); note += " + 자동 Copy"; }
+        setStatus(note);
+      }catch(e){
+        $("output").value = "";
+        setStatus(e.message || String(e), true);
+      }
+    }
+
+    async function handleCopy(){
+      try{ await copyToClipboard($("output").value); setStatus("클립보드에 복사했습니다."); }
+      catch(e){ setStatus("복사 실패: 브라우저 권한/보안(HTTPS) 확인", true); }
+    }
+
+    function selectPart(p){
+      state.part = p;
+      persist();
+      document.querySelectorAll("#partSeg button").forEach(b => b.classList.toggle("on", b.dataset.part === p));
+      renderAdminBox();
+    }
+
+    // ─── 서버 연결 확인 / 연간 시트 링크 저장 ───
+    function renderSlotStatus(slots){
+      const lines = [];
+      for(const p of Object.keys(PARTS)){
+        for(const t of TEAM_KEYS){
+          const s = slots && slots[p] && slots[p][t];
+          const label = `${PARTS[p]} ${TEAM_LABEL[t]}`;
+          if(!s || !s.set) lines.push(`— ${label}: 미등록`);
+          else if(s.error) lines.push(`⚠️ ${label}: ${s.error}`);
+          else lines.push(`✅ ${label}: ${s.title}`);
+        }
+      }
+      $("slotStatus").innerHTML = lines.map(escapeHtml).join("<br/>");
+    }
+    async function handleConnect(){
+      readFormToState(); persist(); writeHashConfig();
+      setStatus("서버에 연결하는 중...");
+      try{
+        const j = await api("status");
+        renderSlotStatus(j.slots);
+        setStatus("서버에 연결되었습니다. 등록된 시트 현황을 확인하세요.");
+      }catch(e){
+        $("slotStatus").textContent = "";
+        setStatus(e.message || String(e), true);
+      }
+    }
+    async function handleSaveLinks(){
+      readFormToState();
+      const links = { p1:{}, p2:{} };
+      let any = false;
+      for(const p of Object.keys(PARTS)){
+        for(const t of TEAM_KEYS){
+          const v = $(`link_${p}_${t}`).value.trim();
+          if(v){ links[p][t] = v; any = true; }
+        }
+      }
+      if(!any){ setStatus("저장할 시트 링크를 하나 이상 붙여넣어 주세요.", true); return; }
+      const adminCode = $("adminCode").value.trim();
+      if(!adminCode){ setStatus("관리자 코드를 입력해주세요.", true); return; }
+      if(!confirm("서버의 시트 링크 전체를 방금 입력한 내용으로 바꿉니다.\n(빈 칸은 삭제됩니다) 계속할까요?")) return;
+      setStatus("시트를 확인하고 서버에 저장하는 중...");
+      try{
+        const j = await api("setLinks", { links, adminCode }, { timeoutMs: 60000 });
+        renderSlotStatus(j.slots);
+        // 저장이 끝나면 화면에 남은 링크·코드를 지운다(시트 주소는 서버에만 둔다).
+        for(const p of Object.keys(PARTS)) for(const t of TEAM_KEYS) $(`link_${p}_${t}`).value = "";
+        $("adminCode").value = "";
+        setStatus("시트 링크를 서버에 저장했습니다.");
+      }catch(e){
+        setStatus(e.message || String(e), true);
+      }
+    }
+
+    // 설정창 입력칸(1부/2부 × 4팀) 생성
+    function buildLinksArea(){
+      let html = "";
+      for(const p of Object.keys(PARTS)){
+        html += `<h3>${PARTS[p]} 시트 링크</h3><div class="row">`;
+        for(const t of TEAM_KEYS){
+          html += `<div><label>${TEAM_LABEL[t]}${t==="serve" ? " (행정팀도 여기서 필터)" : ""}</label>` +
+                  `<input id="link_${p}_${t}" placeholder="Google Sheets 링크" autocomplete="off" /></div>`;
+        }
+        html += `</div>`;
+      }
+      $("linksArea").innerHTML = html;
+    }
+
+    // ─── 초기화 ───
+    buildLinksArea();
+    loadState();
+    writeStateToForm();
+    $("date").value = latestSundayISO();
+    selectPart(state.part);
+    if(!state.gasUrl){
+      $("settingsBox").open = true;
+      setStatus("처음 한 번: 설정 ① 서버 연결에 서버 주소와 접근 코드를 입력해주세요.", true);
+    }
+
+    document.querySelectorAll("#partSeg button").forEach(b => b.addEventListener("click", () => selectPart(b.dataset.part)));
+    $("team").addEventListener("change", renderAdminBox);
+    $("btnPrevWeek").addEventListener("click", () => { $("date").value = shiftDateISO($("date").value || latestSundayISO(), -7); });
+    $("btnNextWeek").addEventListener("click", () => { $("date").value = shiftDateISO($("date").value || latestSundayISO(), 7); });
+    $("btnFetch").addEventListener("click", handleFetch);
+    $("btnCopy").addEventListener("click", handleCopy);
+    $("btnSave").addEventListener("click", saveSettings);
+    $("btnReset").addEventListener("click", resetSettings);
+    $("btnConnect").addEventListener("click", handleConnect);
+    $("btnSaveLinks").addEventListener("click", handleSaveLinks);
+    $("btnLoadNames").addEventListener("click", loadServeNames);
+    $("btnAddName").addEventListener("click", () => {
+      const n = $("adminAddName").value.trim();
+      if(!n) return;
+      toggleAdmin(n, true);
+      $("adminAddName").value = "";
+      renderAdminBox();
+    });
+  </script>
+</body>
+</html>
