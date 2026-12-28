@@ -195,7 +195,7 @@
         <div class="hint" id="slotStatus"></div>
 
         <h3>② 매년 시트 링크 갱신 (관리자)</h3>
-        <div class="hint">새 해 구글시트 링크 8개를 붙여넣고 관리자 코드로 "서버에 저장"하면 끝입니다. 링크는 서버에만 저장되고 이 화면·기기에는 남지 않습니다. 시트는 비공개여도 됩니다(서버 계정이 열 수 있으면 됩니다).</div>
+        <div class="hint">새 해 구글시트 링크 7개(1부 3개·2부 4개)를 붙여넣고 관리자 코드로 "서버에 저장"하면 끝입니다. 링크는 서버에만 저장되고 이 화면·기기에는 남지 않습니다. 시트는 비공개여도 됩니다(서버 계정이 열 수 있으면 됩니다).</div>
         <div id="linksArea"><!-- JS가 1부/2부 × 4팀 입력칸을 만듭니다 --></div>
         <div class="row">
           <div>
@@ -252,6 +252,8 @@
     const PARTS = { p1: "1부", p2: "2부" };
     const TEAM_KEYS = ["dream", "woori", "serve", "worship"];
     const TEAM_LABEL = { dream:"드림반", woori:"우리반", serve:"섬김팀", worship:"예배팀" };
+    // 1부는 2027년부터 양육 드림반을 우리반에 통합했다(양육보고서 시트 1개). 2부는 드림·우리를 따로 쓴다.
+    const teamsOf = (p) => p === "p1" ? TEAM_KEYS.filter(t => t !== "dream") : TEAM_KEYS;
 
     // ⚠️ 이 파일에는 시트 주소·서버 주소·코드를 적지 않는다(공개 저장소).
     //    서버 주소와 접근 코드는 사용자가 설정창에 입력해 이 기기(localStorage)에만 저장한다.
@@ -644,6 +646,9 @@
       state.part = p;
       persist();
       document.querySelectorAll("#partSeg button").forEach(b => b.classList.toggle("on", b.dataset.part === p));
+      const dream = $("team").querySelector('option[value="dream"]');
+      dream.hidden = dream.disabled = !teamsOf(p).includes("dream");
+      if(dream.disabled && $("team").value === "dream") $("team").value = "woori";
       renderAdminBox();
     }
 
@@ -651,7 +656,7 @@
     function renderSlotStatus(slots){
       const lines = [];
       for(const p of Object.keys(PARTS)){
-        for(const t of TEAM_KEYS){
+        for(const t of teamsOf(p)){
           const s = slots && slots[p] && slots[p][t];
           const label = `${PARTS[p]} ${TEAM_LABEL[t]}`;
           if(!s || !s.set) lines.push(`— ${label}: 미등록`);
@@ -678,7 +683,7 @@
       const links = { p1:{}, p2:{} };
       let any = false;
       for(const p of Object.keys(PARTS)){
-        for(const t of TEAM_KEYS){
+        for(const t of teamsOf(p)){
           const v = $(`link_${p}_${t}`).value.trim();
           if(v){ links[p][t] = v; any = true; }
         }
@@ -692,7 +697,7 @@
         const j = await api("setLinks", { links, adminCode }, { timeoutMs: 60000 });
         renderSlotStatus(j.slots);
         // 저장이 끝나면 화면에 남은 링크·코드를 지운다(시트 주소는 서버에만 둔다).
-        for(const p of Object.keys(PARTS)) for(const t of TEAM_KEYS) $(`link_${p}_${t}`).value = "";
+        for(const p of Object.keys(PARTS)) for(const t of teamsOf(p)) $(`link_${p}_${t}`).value = "";
         $("adminCode").value = "";
         setStatus("시트 링크를 서버에 저장했습니다.");
       }catch(e){
@@ -705,7 +710,7 @@
       let html = "";
       for(const p of Object.keys(PARTS)){
         html += `<h3>${PARTS[p]} 시트 링크</h3><div class="row">`;
-        for(const t of TEAM_KEYS){
+        for(const t of teamsOf(p)){
           html += `<div><label>${TEAM_LABEL[t]}${t==="serve" ? " (행정팀도 여기서 필터)" : ""}</label>` +
                   `<input id="link_${p}_${t}" placeholder="Google Sheets 링크" autocomplete="off" /></div>`;
         }
