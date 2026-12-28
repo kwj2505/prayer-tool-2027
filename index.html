@@ -229,7 +229,7 @@
           <button class="danger" type="button" id="btnReset">이 기기 설정 초기화</button>
         </div>
         <div class="hint">
-          • 서버 주소와 행정팀원은 주소창(#cfg=...)에도 기록됩니다. 그 주소를 북마크하면 다른 기기에서 서버 주소·행정팀원이 자동 입력됩니다. 접근 코드는 기기마다 입력해야 합니다(주소에 담지 않습니다).<br/>
+          • 서버 주소는 주소창(#cfg=...)에도 기록됩니다. 그 주소를 북마크하면 다른 기기에서 서버 주소가 자동 입력됩니다. 행정팀 명단은 서버에 저장돼 모든 기기에 같이 적용됩니다. 접근 코드는 기기마다 입력해야 합니다(주소에 담지 않습니다).<br/>
           • 행정팀원은 위 "선택" 영역에서 팀을 "행정팀"으로 고르면 관리할 수 있습니다.
         </div>
       </details>
@@ -264,7 +264,8 @@
       part: "p1",
       gasUrl: "",
       accessCode: "",
-      admins: { p1:[], p2:[] },          // 부서별 행정팀원 이름 목록
+      admins: { p1:[], p2:[] },          // 부서별 행정팀원 이름 목록(원본은 서버, 여기는 사본)
+      adminsMerged: false,               // 이 기기에만 있던 명단을 서버에 합쳤는지
       titleEmoji: "🙏",
       icons: "🌈,🧸,🤝,🗂️,🎵",
       labels: "기도제목:, 전도사님께:"
@@ -327,6 +328,7 @@
         const a = saved.admins && saved.admins[p];
         if(Array.isArray(a)) state.admins[p] = a.map(x => String(x).trim()).filter(Boolean);
       }
+      if(typeof saved.adminsMerged === "boolean") state.adminsMerged = saved.adminsMerged;
       if(typeof saved.gasUrl === "string") state.gasUrl = saved.gasUrl;
       if(typeof saved.accessCode === "string") state.accessCode = saved.accessCode;
       if(saved.part && PARTS[saved.part]) state.part = saved.part;
@@ -344,7 +346,7 @@
     }
 
     // ─── 기기 간 동기화: URL 해시(#cfg=...) ───
-    // 서버 주소와 행정팀원만 담는다. 접근 코드·시트 링크는 담지 않는다.
+    // 서버 주소만 담는다(행정팀원은 서버에 저장. 예전 북마크의 명단은 읽기만 해 서버에 합친다). 접근 코드·시트 링크는 담지 않는다.
     function b64urlEncode(str){
       return btoa(unescape(encodeURIComponent(str))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
     }
@@ -363,7 +365,7 @@
     }
     function writeHashConfig(){
       try{
-        location.hash = "cfg=" + b64urlEncode(JSON.stringify({ gasUrl: state.gasUrl, admins: state.admins }));
+        location.hash = "cfg=" + b64urlEncode(JSON.stringify({ gasUrl: state.gasUrl }));
       }catch(_){}
     }
 
@@ -543,6 +545,35 @@
       const rest = state.admins[part].filter(x => normalizeName(x) !== key);
       state.admins[part] = on ? [...rest, name] : rest;
       persist();
+      pushAdmins(part, on ? [name] : [], on ? [] : [name]);
+    }
+
+    // ─── 행정팀 명단 공유(서버 저장) ───
+    // 변경 요청은 순서대로 보낸다(빠르게 여러 번 눌러도 순서가 뒤바뀌지 않게).
+    let adminQueue = Promise.resolve();
+    function pushAdmins(part, add, remove){
+      adminQueue = adminQueue
+        .then(() => api("editAdmins", { part, add, remove }))
+        .then(() => setStatus(`${PARTS[part]} 행정팀 명단을 저장했습니다(모든 기기 공용).`))
+        .catch(e => setStatus("행정팀 명단 저장 실패: " + (e.message || e), true));
+    }
+    async function syncAdmins(){
+      await adminQueue;
+      let j = await api("admins");
+      if(!state.adminsMerged){
+        // 처음 한 번: 이 기기에만 있던 명단을 서버에 합쳐 사라지지 않게 한다.
+        for(const p of Object.keys(PARTS)){
+          if(state.admins[p].length) j = await api("editAdmins", { part: p, add: state.admins[p] });
+        }
+        state.adminsMerged = true;
+      }
+      for(const p of Object.keys(PARTS)) state.admins[p] = (j.admins && j.admins[p]) || [];
+      persist();
+      renderAdminBox();
+    }
+    function refreshAdmins(){
+      readFormToState();
+      if(state.gasUrl && state.accessCode) syncAdmins().catch(e => setStatus(e.message || String(e), true));
     }
     function rememberNames(part, names){
       const seen = new Set(nameCache[part].map(normalizeName));
@@ -593,6 +624,10 @@
 
       // 행정팀은 섬김팀 시트에서 필터링한다.
       const sheetTeam = teamKey === "admin" ? "serve" : teamKey;
+      if(sheetTeam === "serve"){
+        try{ await syncAdmins(); }
+        catch(e){ setStatus(e.message || String(e), true); return; }
+      }
       if(teamKey === "admin" && !state.admins[part].length){
         $("output").value = "";
         const ok = await loadServeNames();
@@ -611,21 +646,27 @@
         const j = await api("fetch", { part, team: sheetTeam, date: dateISO });
         let entries = filterByDate(j.entries || [], dateISO);
         let msg;
+        let excluded = 0;
 
         if(teamKey === "woori" || teamKey === "dream"){
           entries = dedupeLatest(entries, keyByClassName);
           msg = buildMessageWooriDream({ teamKey, dateISO, entries, icons, titleEmoji: state.titleEmoji, partText });
         }else{
           entries = dedupeLatest(entries, keyByName);
-          if(teamKey === "admin"){
-            const adminSet = new Set(state.admins[part].map(normalizeName));
-            entries = entries.filter(e => adminSet.has(normalizeName(e.name)));
+          // 행정팀은 따로 배포하므로 섬김팀 결과에서는 뺀다.
+          const adminSet = new Set(state.admins[part].map(normalizeName));
+          if(teamKey === "admin") entries = entries.filter(e => adminSet.has(normalizeName(e.name)));
+          if(teamKey === "serve"){
+            const before = entries.length;
+            entries = entries.filter(e => !adminSet.has(normalizeName(e.name)));
+            excluded = before - entries.length;
           }
           msg = buildMessage({ teamKey, dateISO, entries, icons, titleEmoji: state.titleEmoji, includeNotify, labels, partText });
         }
 
         $("output").value = msg;
         let note = `${PARTS[part]} 생성 완료: ${entries.length}건`;
+        if(excluded) note += ` (행정팀 ${excluded}명 제외)`;
         if(entries.length === 0 && new Date(dateISO + "T00:00:00").getDay() !== 0){
           note += " (선택한 날짜가 주일이 아닙니다 — ◀ ▶로 주일을 확인하세요)";
         }
@@ -672,6 +713,7 @@
       try{
         const j = await api("status");
         renderSlotStatus(j.slots);
+        await syncAdmins();
         setStatus("서버에 연결되었습니다. 등록된 시트 현황을 확인하세요.");
       }catch(e){
         $("slotStatus").textContent = "";
@@ -731,7 +773,8 @@
     }
 
     document.querySelectorAll("#partSeg button").forEach(b => b.addEventListener("click", () => selectPart(b.dataset.part)));
-    $("team").addEventListener("change", renderAdminBox);
+    $("team").addEventListener("change", () => { renderAdminBox(); if($("team").value === "admin") refreshAdmins(); });
+    refreshAdmins();
     $("btnPrevWeek").addEventListener("click", () => { $("date").value = shiftDateISO($("date").value || latestSundayISO(), -7); });
     $("btnNextWeek").addEventListener("click", () => { $("date").value = shiftDateISO($("date").value || latestSundayISO(), 7); });
     $("btnFetch").addEventListener("click", handleFetch);
@@ -744,7 +787,7 @@
     $("btnAddName").addEventListener("click", () => {
       const n = $("adminAddName").value.trim();
       if(!n) return;
-      toggleAdmin(n, true);
+      n.split(/[,，、]+/).map(x => x.trim()).filter(Boolean).forEach(x => toggleAdmin(x, true));
       $("adminAddName").value = "";
       renderAdminBox();
     });
