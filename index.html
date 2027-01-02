@@ -260,9 +260,11 @@
     //    시트 링크는 서버(Apps Script)에만 저장된다.
 
     // ─── 상태 ───
+    // 서버 주소 기본값: 기존에 나눠 준 페이지 주소만으로 바로 쓰게 한다. 데이터는 접근 코드가 있어야 나온다.
+    const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbxfYWtlEiPHjnfamTCSOfvKPthCFUORMOJKSFzCrVEKzy8qqfkPu3KF359aW0zONUNQZA/exec";
     let state = {
       part: "p1",
-      gasUrl: "",
+      gasUrl: DEFAULT_GAS_URL,
       accessCode: "",
       admins: { p1:[], p2:[] },          // 부서별 행정팀원 이름 목록(원본은 서버, 여기는 사본)
       adminsMerged: false,               // 이 기기에만 있던 명단을 서버에 합쳤는지
@@ -306,7 +308,7 @@
 
     // ─── 설정 저장/복원 ───
     function readFormToState(){
-      state.gasUrl = $("gasUrl").value.trim();
+      state.gasUrl = $("gasUrl").value.trim() || DEFAULT_GAS_URL;
       state.accessCode = $("accessCode").value.trim();
       state.titleEmoji = $("titleEmoji").value.trim() || "🙏";
       state.icons = $("icons").value.trim() || "🌈,🧸,🤝,🗂️,🎵";
@@ -329,7 +331,7 @@
         if(Array.isArray(a)) state.admins[p] = a.map(x => String(x).trim()).filter(Boolean);
       }
       if(typeof saved.adminsMerged === "boolean") state.adminsMerged = saved.adminsMerged;
-      if(typeof saved.gasUrl === "string") state.gasUrl = saved.gasUrl;
+      if(typeof saved.gasUrl === "string" && saved.gasUrl.trim()) state.gasUrl = saved.gasUrl.trim();   // 빈 값이 기본 주소를 지우지 않게
       if(typeof saved.accessCode === "string") state.accessCode = saved.accessCode;
       if(saved.part && PARTS[saved.part]) state.part = saved.part;
       if(saved.titleEmoji) state.titleEmoji = saved.titleEmoji;
@@ -378,7 +380,7 @@
     function resetSettings(){
       localStorage.removeItem(LS_KEY);
       history.replaceState(null, "", location.pathname + location.search);
-      state.gasUrl = ""; state.accessCode = "";
+      state.gasUrl = DEFAULT_GAS_URL; state.accessCode = "";
       state.admins = { p1:[], p2:[] };
       state.titleEmoji = "🙏"; state.icons = "🌈,🧸,🤝,🗂️,🎵"; state.labels = "기도제목:, 전도사님께:";
       writeStateToForm(); renderAdminBox(); $("slotStatus").textContent = "";
@@ -452,7 +454,11 @@
       const icon = icons[teamKey] || "🙏";
       const mid = titleEmoji || "🙏";
       const classNum = (s) => { const m = String(s||"").match(/(\d+)/); return m ? parseInt(m[1],10) : 999; };
+      // 1부는 우리·드림이 시트 하나를 쓴다. 섞이지 않게 우리 반을 먼저, 드림 반을 뒤에 둔다.
+      const dreamLast = (s) => /^\s*드/.test(String(s||"")) ? 1 : 0;
       const sorted = [...entries].sort((a,b) => {
+        const ga = dreamLast(a.className), gb = dreamLast(b.className);
+        if(ga !== gb) return ga - gb;
         const na = classNum(a.className), nb = classNum(b.className);
         if(na !== nb) return na - nb;
         return (b.tsMs||0) - (a.tsMs||0);
@@ -767,10 +773,11 @@
     writeStateToForm();
     $("date").value = latestSundayISO();
     selectPart(state.part);
-    if(!state.gasUrl){
+    if(!state.accessCode){
       $("settingsBox").open = true;
-      setStatus("처음 한 번: 설정 ① 서버 연결에 서버 주소와 접근 코드를 입력해주세요.", true);
+      setStatus("처음 한 번만: 설정에 접근 코드를 입력하고 '저장 후 연결 확인'을 눌러주세요. (서버 주소는 이미 입력돼 있습니다)", true);
     }
+    $("accessCode").addEventListener("keydown", e => { if(e.key === "Enter") $("btnConnect").click(); });
 
     document.querySelectorAll("#partSeg button").forEach(b => b.addEventListener("click", () => selectPart(b.dataset.part)));
     $("team").addEventListener("change", () => { renderAdminBox(); if($("team").value === "admin") refreshAdmins(); });
